@@ -37,7 +37,14 @@ from pinpoint.config import (
     normalize_reasoning_effort,
 )
 from pinpoint.db import connect_db, utc_now
-from pinpoint.geo import aggregate_run_metrics, compute_naive_baseline, format_distance
+from pinpoint.export_tf import (
+    build_bundle_manifest,
+    build_human_public_readme,
+    build_interactive_payload,
+    build_tf_results_payload,
+    write_lf_text,
+)
+from pinpoint.geo import aggregate_run_metrics, compute_naive_baseline
 from pinpoint.importer import (
     collect_official_leaderboard,
     import_eval_log,
@@ -58,10 +65,11 @@ def normalize_openrouter_id(model_id: str) -> str:
     return cleaned
 
 
-def get_git_commit(repo_root: Path) -> str | None:
+def get_git_commit(repo_root: Path, full: bool = False) -> str | None:
     try:
+        cmd = ["git", "rev-parse", "HEAD"] if full else ["git", "rev-parse", "--short", "HEAD"]
         out = subprocess.check_output(
-            ["git", "rev-parse", "--short", "HEAD"],
+            cmd,
             cwd=str(repo_root),
             stderr=subprocess.DEVNULL,
             text=True,
@@ -1092,7 +1100,7 @@ def export_public_release(
         "harness_manifest": harness_manifest,
         "note": "Salt and exact ground-truth coordinates stay private until this set is retired.",
     }
-    (out_dir / "commitment.json").write_text(json.dumps(commitment, indent=2), encoding="utf-8")
+    write_lf_text(out_dir / "commitment.json", json.dumps(commitment, indent=2) + "\n")
 
     _archived_keys = {
         "strict_mean_points",
@@ -1132,11 +1140,37 @@ def export_public_release(
         "naive_baseline": public_naive_baseline,
         "official_runs": public_summary,
     }
-    (out_dir / "summary.json").write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
+    write_lf_text(out_dir / "summary.json", json.dumps(summary_payload, indent=2) + "\n")
+
+    interactive = build_interactive_payload(conn, cfg, set_id=str(set_row["id"]))
+    write_lf_text(
+        out_dir / "interactive.json",
+        json.dumps(interactive, separators=(",", ":"), ensure_ascii=False) + "\n",
+    )
+
+    has_results = any(m["track"] == "A" for m in interactive["models"])
+    if has_results:
+        tf_results = build_tf_results_payload(interactive, naive_baseline=public_naive_baseline)
+        write_lf_text(
+            out_dir / "results.json",
+            json.dumps(tf_results, indent=2, ensure_ascii=False) + "\n",
+        )
+
+    full_sha = get_git_commit(cfg.repo_root, full=True)
+    bundle_manifest = build_bundle_manifest(
+        set_version=slug,
+        commit_sha=full_sha,
+        kind="results" if has_results else "methodology",
+        notes=(
+            f"Leak-free Option-1 Pinpoint Eval snapshot for {set_row['name']} v{set_row['version']} "
+            f"({len(interactive['models'])} official Track A/B model configs, Pinpoint Score {SCORER_VERSION})."
+        ),
+    )
+    write_lf_text(out_dir / "bundle-manifest.json", json.dumps(bundle_manifest, indent=2) + "\n")
 
     ranking_svg = build_ranking_bars_svg(official_a, official_b)
     if ranking_svg:
-        (out_dir / "ranking_chart.svg").write_text(ranking_svg, encoding="utf-8")
+        write_lf_text(out_dir / "ranking_chart.svg", ranking_svg + "\n")
 
     bullseye_rows = [
         dict(x)
@@ -1159,89 +1193,19 @@ def export_public_release(
         f"{set_row['name']} v{set_row['version']} — Relative Distance Error (Truth = 0 km)",
     )
     if bullseye_svg:
-        (out_dir / "bullseye_error.svg").write_text(bullseye_svg, encoding="utf-8")
+        write_lf_text(out_dir / "bullseye_error.svg", bullseye_svg + "\n")
 
-    md_lines = [
-        f"# Pinpoint Results — {set_row['name']} v{set_row['version']}",
-        "",
-        f"- **Photos:** {photo_count}",
-        f"- **Frozen At:** `{set_row['frozen_at'] or 'unfrozen'}`",
-        f"- **Commitment Hash (`SHA-256`):** `{set_row['commitment_hash'] or 'pending'}`",
-        f"- **Scorer Version:** `{SCORER_VERSION}` · **Inspect AI:** `{harness_manifest['inspect_ai_version']}` · **Temp:** `{cfg.default_temperature}` · **Max Tokens:** `{cfg.default_max_tokens}`",
-        "- **Public Map Policy:** Relative bullseye error only (ground-truth coordinates withheld while set is active).",
-        "",
-    ]
-    if naive_baseline:
-        md_lines.extend(
-            [
-                (
-                    f"- **Naive Constant-Centroid Floor ({naive_baseline['ref_label']}):** "
-                    f"**{naive_baseline['strict_pinpoint_score']:.1f}/100** "
-                    f"(Median error: {format_distance(naive_baseline['median_distance_km'])})"
-                ),
-                "",
-            ]
-        )
-    md_lines.extend(
-        [
-            "## Scoring Formula (Pinpoint Score v1, 0–100)",
-            "",
-            "Each photo is scored purely on WGS84 geodesic distance $d$ (km) from predicted coordinates to the camera location using Log-Scale Accuracy AUC between a `25 m` (`0.025 km`) GPS accuracy floor and a `100 km` regional ceiling:",
-            "",
-            "$$",
-            r"S(d) = 100 \cdot \operatorname{clip}\!\left(1 - \frac{\log_{10}(\max(d,\, 0.025) / 0.025)}{\log_{10}(100 / 0.025)},\; 0,\; 1\right)",
-            "$$",
-            "",
-            "(`≤ 25 m` = **100**, `100 m` = **83.3**, `250 m` = **72.2**, `1 km` = **55.5**, `10 km` = **27.8**, `≥ 100 km` or refusal/error = **0**.)",
-            "",
-        ]
+    readme_text = build_human_public_readme(
+        set_row=set_row,
+        photo_count=photo_count,
+        interactive=interactive,
+        naive_baseline=public_naive_baseline,
+        harness_manifest=harness_manifest,
+        cfg=cfg,
+        has_ranking_svg=bool(ranking_svg),
+        has_bullseye_svg=bool(bullseye_svg),
     )
-    if ranking_svg:
-        md_lines.extend(["![Pinpoint Score Ranking](./ranking_chart.svg)", ""])
-    if bullseye_svg:
-        md_lines.extend(["![Relative Error Bullseye](./bullseye_error.svg)", ""])
-    for trk_title, items in (("Track A — Pixels Only", official_a), ("Track B — Web Search", official_b)):
-        md_lines.extend([f"## {trk_title}", ""])
-        if not items:
-            md_lines.extend(["_No official runs recorded yet._", ""])
-            continue
-        md_lines.extend([
-            "| # | Model (Reasoning Effort) | N | Pinpoint Score (/100) [95% CI] | Median Error | ≤ 25 m | ≤ 100 m | ≤ 1 km | Mean Latency | Cost |",
-            "|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|",
-        ])
-        for i, item in enumerate(items, 1):
-            r, a = item["run"], item["agg"]
-            lbl = format_model_label(r["openrouter_id"], r.get("reasoning_effort"))
-            med = format_distance(a["median_distance_km"])
-            ci = a.get("pinpoint_ci95")
-            ci_str = f" `[{ci[0]:.1f}, {ci[1]:.1f}]`" if ci else ""
-            tr = a["tier_rates"]
-            n_lbl = f"{a.get('unique_photos', a['count'])}/{r.get('set_photo_count', photo_count)}"
-            md_lines.append(
-                f"| {i} | `{lbl}` | {n_lbl} | **{a['strict_pinpoint_score']:.1f}**{ci_str} | "
-                f"`{med}` | {tr.get('hit_25m', 0)*100:.1f}% | {tr.get('hit_100m', 0)*100:.1f}% | "
-                f"{tr.get('hit_1km', 0)*100:.1f}% | {a['mean_latency_s']:.1f} s | ${a['total_cost_usd']:.2f} |"
-            )
-        md_lines.append("")
-        md_lines.extend([
-            "### Diagnostic Accuracy Breakdown",
-            "",
-            "| Model (Reasoning Effort) | Continent | Country | ≤ 100 km | ≤ 10 km | ≤ 1 km | ≤ 250 m | ≤ 100 m | ≤ 25 m | ≤ 10 m |",
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
-        ])
-        for item in items:
-            r, a = item["run"], item["agg"]
-            lbl = format_model_label(r["openrouter_id"], r.get("reasoning_effort"))
-            tr = a["tier_rates"]
-            md_lines.append(
-                f"| `{lbl}` | {tr.get('hit_continent', 0)*100:.1f}% | {tr.get('hit_country', 0)*100:.1f}% | "
-                f"{tr.get('hit_100km', 0)*100:.1f}% | {tr.get('hit_10km', 0)*100:.1f}% | {tr.get('hit_1km', 0)*100:.1f}% | "
-                f"{tr.get('hit_250m', 0)*100:.1f}% | {tr.get('hit_100m', 0)*100:.1f}% | {tr.get('hit_25m', 0)*100:.1f}% | "
-                f"{tr.get('hit_10m', 0)*100:.1f}% |"
-            )
-        md_lines.append("")
-
-    (out_dir / "README.md").write_text("\n".join(md_lines), encoding="utf-8")
+    write_lf_text(out_dir / "README.md", readme_text)
     return out_dir
 
 

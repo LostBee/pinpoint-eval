@@ -27,6 +27,7 @@ from pinpoint.config import (
     normalize_reasoning_effort,
 )
 from pinpoint.db import connect_db, init_db
+from pinpoint.export_tf import build_interactive_payload
 from pinpoint.geo import (
     aggregate_run_metrics,
     continent_for_location,
@@ -786,6 +787,17 @@ def create_app(cfg: PinpointConfig | None = None, start_worker: bool = True) -> 
             ranking_svg = build_ranking_bars_svg(official_a, official_b)
             map_svg = build_guess_map_svg(map_rows, "Official Results — Ground Truth vs Model Guesses (Local Only)")
             bullseye_svg = build_bullseye_error_svg(map_rows, "Relative Distance Error Bullseye (Safe Public View)")
+            interactive_payload = None
+            if selected_set and selected_set != "all":
+                try:
+                    interactive_payload = build_interactive_payload(conn, config, set_id=selected_set)
+                except ValueError:
+                    interactive_payload = None
+            elif sets:
+                try:
+                    interactive_payload = build_interactive_payload(conn, config, set_id=sets[0]["id"])
+                except ValueError:
+                    interactive_payload = None
         finally:
             conn.close()
         return templates.TemplateResponse(
@@ -801,6 +813,8 @@ def create_app(cfg: PinpointConfig | None = None, start_worker: bool = True) -> 
                 "ranking_svg": ranking_svg,
                 "map_svg": map_svg,
                 "bullseye_svg": bullseye_svg,
+                "interactive_payload": interactive_payload,
+                "interactive_json": json.dumps(interactive_payload) if interactive_payload else "null",
                 "msg": msg,
                 "err": err,
             },

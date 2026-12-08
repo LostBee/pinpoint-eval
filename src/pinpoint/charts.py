@@ -14,6 +14,10 @@ MODEL_TRACK_COLORS: dict[str, tuple[str, str]] = {
     "google": ("#93c5fd", "#2563eb"),     # light sky / deep royal blue
     "anthropic": ("#fcd34d", "#d97706"),  # light gold / deep amber
     "xai": ("#f9a8d4", "#db2777"),        # light pink / deep magenta
+    "spacexai": ("#f9a8d4", "#db2777"),   # alias for xai
+    "alibaba": ("#c4b5fd", "#7c3aed"),    # light violet / deep purple
+    "deepseek": ("#67e8f9", "#0891b2"),   # light cyan / deep teal
+    "tencent": ("#fdba74", "#ea580c"),    # light orange / deep rust
 }
 MODEL_COLORS: dict[str, str] = {k: v[0] for k, v in MODEL_TRACK_COLORS.items()}
 

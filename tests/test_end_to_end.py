@@ -143,20 +143,64 @@ def test_inspect_eval_mockllm_and_rerun_history(tmp_path: Path):
     assert (cfg.exports_dir / "bullseye_error.svg").exists()
 
     pub_dir = export_public_release(conn, cfg, set_id=set_id)
-    assert (pub_dir / "commitment.json").exists()
-    assert (pub_dir / "summary.json").exists()
-    assert (pub_dir / "ranking_chart.svg").exists()
-    assert (pub_dir / "bullseye_error.svg").exists()
-    assert (pub_dir / "README.md").exists()
+    for expected_file in (
+        "commitment.json",
+        "summary.json",
+        "results.json",
+        "interactive.json",
+        "bundle-manifest.json",
+        "ranking_chart.svg",
+        "bullseye_error.svg",
+        "README.md",
+    ):
+        fpath = pub_dir / expected_file
+        assert fpath.exists(), f"Missing {expected_file}"
+        raw_bytes = fpath.read_bytes()
+        assert b"\r" not in raw_bytes, f"{expected_file} must use LF-only line endings"
 
-    # Leak check: Option-1 public artifacts must contain zero ground-truth coords, labels, or salt
-    for fname in ("commitment.json", "summary.json", "bullseye_error.svg", "README.md"):
+    # Leak check: Option-1 public artifacts must contain zero ground-truth coords, labels, IDs, or salt
+    for fname in (
+        "commitment.json",
+        "summary.json",
+        "results.json",
+        "bundle-manifest.json",
+        "bullseye_error.svg",
+        "README.md",
+    ):
         blob = (pub_dir / fname).read_text(encoding="utf-8")
         assert "49.6116" not in blob
         assert "48.8566" not in blob
+        assert id1 not in blob and id2 not in blob
         assert "Lux" not in blob
         assert "Paris" not in blob
         assert "commitment_salt" not in blob
+
+    interactive_blob = (pub_dir / "interactive.json").read_text(encoding="utf-8")
+    assert "49.6116" not in interactive_blob
+    assert "48.8566" not in interactive_blob
+    assert id1 not in interactive_blob and id2 not in interactive_blob
+    assert "Paris" not in interactive_blob
+    assert "commitment_salt" not in interactive_blob
+
+    results_obj = json.loads((pub_dir / "results.json").read_text(encoding="utf-8"))
+    assert results_obj["schema"] == "tf-results/1"
+    assert results_obj["direction"] == "higher"
+    assert len(results_obj["rows"]) == 1
+    assert "evaluationGoal" in results_obj["extra"]
+    assert "coreQuestion" in results_obj["extra"]
+
+    manifest_obj = json.loads((pub_dir / "bundle-manifest.json").read_text(encoding="utf-8"))
+    assert manifest_obj["schema"] == "tf-bundle/1"
+    assert manifest_obj["benchmark"] == "pinpoint"
+    assert manifest_obj["kind"] == "results"
+    assert manifest_obj["setVersion"] == "phase0-v1"
+
+    interactive_obj = json.loads(interactive_blob)
+    assert interactive_obj["schema"] == "pinpoint-interactive/1"
+    assert len(interactive_obj["models"]) == 1
+    assert len(interactive_obj["frames"]) == 2
+    assert interactive_obj["frames"][0]["code"] == "P001"
+
     summary_obj = json.loads((pub_dir / "summary.json").read_text(encoding="utf-8"))
     assert "harness_manifest" in summary_obj and "naive_baseline" in summary_obj
     assert len(summary_obj["official_runs"]) == 1
@@ -167,6 +211,7 @@ def test_inspect_eval_mockllm_and_rerun_history(tmp_path: Path):
     assert "mean_smooth_score" not in pub_run
     readme_text = (pub_dir / "README.md").read_text(encoding="utf-8")
     assert "Pinpoint Score (/100)" in readme_text
+    assert "Are people getting correct answers" in readme_text
     assert "Legacy" not in readme_text
 
     # Confidential NDA audit export + commitment verification round-trip
