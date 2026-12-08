@@ -46,10 +46,13 @@ CDF_GRID_KM: tuple[float, ...] = (
 
 EVALUATION_GOAL = (
     "To see how the most commonly used AI models provided by major companies "
-    "in their everyday assistant and chat apps perform when asked where a photo was taken."
+    "in their everyday assistant and chat apps perform on everyday travel photos."
 )
 
-CORE_QUESTION = "Are people getting correct answers to image locations with these AI models?"
+CORE_QUESTION = (
+    "Are people getting correct answers to image locations when they ask everyday AI "
+    "where everyday travel photos were taken?"
+)
 
 _CONSUMER_APP_DEFAULTS: dict[str, dict[str, str]] = {
     "openai-gpt6-luna-auto": {
@@ -678,10 +681,12 @@ def build_human_public_readme(
         ),
         "",
         (
-            "Our goal for this first evaluation was simple: test how the everyday models companies hand to regular "
-            "users in their free assistant apps actually do on real European photos, alongside a standardized "
-            "medium-effort API baseline for reference. Every photo was stripped of EXIF, GPS tags, filenames, and "
-            "hidden phone metadata before a model ever saw it, with zero web search."
+            "Our goal for this first evaluation was simple: check whether everyday AI can tell where everyday "
+            "travel photos were taken. We tested the default models companies hand to regular users in their "
+            "free assistant apps alongside a standardized medium-effort API baseline on real camera-roll travel "
+            "captures across Europe—a natural mix of famous squares, partial landmarks, ordinary side streets, "
+            "cafés, and countryside stops (not scraped Street View tiles). Every photo was stripped of EXIF, "
+            "GPS tags, filenames, and hidden phone metadata before a model ever saw it, with zero web search."
         ),
         "",
         "## The short answer",

@@ -154,11 +154,13 @@
   <div class="row" style="justify-content:space-between;align-items:flex-start;">
     <div style="max-width:760px;">
       <h2>Pinpoint Eval — Interactive Benchmark Explorer</h2>
-      <p class="hero-question">Are people getting correct answers to image locations with everyday AI models?</p>
+      <p class="hero-question">Can everyday AI tell where everyday travel photos were taken?</p>
       <p class="muted" style="margin:0;line-height:1.5;">
-        This first evaluation tests the models major companies give everyday users in their free chat apps
-        (ChatGPT, Claude, Gemini, Grok, Qwen, DeepSeek) alongside standardized medium-effort API baselines—using
-        metadata-stripped European photos and zero web search.
+        This first evaluation tests whether people get accurate photo locations from the everyday models major
+        companies serve in their free chat apps (ChatGPT, Claude, Gemini, Grok, Qwen, DeepSeek)—plus standardized
+        medium-effort API baselines—using metadata-stripped everyday travel captures from trips across Europe
+        (real camera-roll shots of squares, partial landmarks, side streets, cafés, and countryside stops, with
+        zero web search).
       </p>
     </div>
     <div class="row">
@@ -242,7 +244,7 @@
   <div class="chart-card">
     <div class="chart-header">
       <h3>1. Pinpoint Score Ranking &amp; 95% CI (Strict vs. Adjusted)</h3>
-      <span class="muted" style="font-size:12px;">Ghost bar = Adjusted score when cut off</span>
+      <span class="muted" style="font-size:12px;">Faded extension = Adjusted score on valid finished answers (excluding 16k cutoffs &amp; format errors)</span>
     </div>
     <div id="chart-ranking"></div>
   </div>
