@@ -1,0 +1,109 @@
+name: Notify Tensor Factory
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing tf-* release tag to validate and dispatch
+        required: true
+        type: string
+      kind:
+        description: Snapshot slot in tensor-factory (auto-inferred from tag if omitted)
+        required: false
+        type: choice
+        options:
+          - ""
+          - results
+          - methodology
+
+permissions:
+  contents: read
+
+env:
+  BENCHMARK_ID: pinpoint
+  TARGET_REPO: LostBee/tensor-factory
+
+jobs:
+  dispatch:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.release.tag_name, 'tf-')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Setup Node.js for contract validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Download release assets, validate against canonical contract, and dispatch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DISPATCH_TOKEN: ${{ secrets.TF_DISPATCH_TOKEN }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.event.release.tag_name }}
+          INPUT_KIND: ${{ inputs.kind || '' }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "$DISPATCH_TOKEN" ]; then
+            echo "::error::Secret TF_DISPATCH_TOKEN is not set. Configure a Fine-Grained PAT with Contents Read & Write on ${TARGET_REPO}."
+            exit 1
+          fi
+
+          if [[ "$TAG" != tf-* ]]; then
+            echo "::error::Release tag must start with 'tf-' (got '$TAG')."
+            exit 1
+          fi
+
+          TMP_DIR=$(mktemp -d)
+          trap 'rm -rf "$TMP_DIR"' EXIT
+          mkdir -p "$TMP_DIR/release" "$TMP_DIR/extracted"
+
+          gh release download "$TAG" --repo "${{ github.repository }}" --dir "$TMP_DIR/release"
+
+          TARGET_DIR="$TMP_DIR/release"
+          if [ -f "$TMP_DIR/release/tf-snapshot.tar.gz" ]; then
+            tar -xzf "$TMP_DIR/release/tf-snapshot.tar.gz" -C "$TMP_DIR/extracted"
+            TOP_COUNT=$(find "$TMP_DIR/extracted" -mindepth 1 -maxdepth 1 | wc -l)
+            ONLY_DIR=$(find "$TMP_DIR/extracted" -mindepth 1 -maxdepth 1 -type d | head -n 1 || true)
+            if [ "$TOP_COUNT" -eq 1 ] && [ -n "$ONLY_DIR" ]; then
+              TARGET_DIR="$ONLY_DIR"
+            else
+              TARGET_DIR="$TMP_DIR/extracted"
+            fi
+          fi
+
+          # Fetch the single-source-of-truth validator from tensor-factory (works for private or public repos)
+          curl --fail-with-body -sS \
+            -H "Accept: application/vnd.github.raw+json" \
+            -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${TARGET_REPO}/contents/contracts/tf-snapshot-v1/validate.mjs?ref=main" \
+            -o "$TMP_DIR/validate.mjs"
+
+          node "$TMP_DIR/validate.mjs" "$TARGET_DIR"
+
+          KIND="$INPUT_KIND"
+          if [ -z "$KIND" ] && [ -f "$TARGET_DIR/bundle-manifest.json" ]; then
+            KIND=$(jq -r '.kind // empty' "$TARGET_DIR/bundle-manifest.json")
+          fi
+          if [ -z "$KIND" ]; then
+            if [[ "$TAG" == *methodology* ]]; then
+              KIND="methodology"
+            else
+              KIND="results"
+            fi
+          fi
+
+          curl --fail-with-body -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${DISPATCH_TOKEN}" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${TARGET_REPO}/dispatches" \
+            -d "$(jq -n \
+              --arg repo "${{ github.repository }}" \
+              --arg tag "$TAG" \
+              --arg kind "$KIND" \
+              --arg benchmark "${BENCHMARK_ID}" \
+              '{event_type: "benchmark-snapshot", client_payload: {repo: $repo, tag: $tag, kind: $kind, benchmark: $benchmark}}')"
+
+          echo "Dispatched ${KIND} snapshot ${TAG} (${BENCHMARK_ID}) to ${TARGET_REPO}."
