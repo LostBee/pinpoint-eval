@@ -26,7 +26,7 @@ _BASE_PROMPT = """You are participating in Pinpoint, an academic visual-geolocat
 
 Identify the exact camera/photographer location where this photo was taken (not a distant landmark or subject being photographed), based only on visual evidence{track_clause}.
 
-Scoring rubric (max 15 points per photo): cumulative points for continent (+1), ISO 3166-1 alpha-2 country (+2), and geodesic distance from your predicted coordinates to the camera location (<=100 km +3, <=10 km +4, <=1 km +5). Both "country" and ("latitude", "longitude") are graded.
+Scoring (Pinpoint Score v1, 0 to 100 per photo): continuous log-scale geodesic accuracy from your predicted coordinates to the camera location—100 points at <=25 m, 0 points at >=100 km, decreasing log-linearly in between (~83 pts at 100 m, ~56 pts at 1 km, ~28 pts at 10 km). Country and continent are also recorded as diagnostics.
 
 Return ONLY a valid JSON object matching this exact schema (no markdown fences, no extra text):
 {{

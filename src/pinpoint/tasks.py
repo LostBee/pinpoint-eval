@@ -109,6 +109,16 @@ def capped_web_search(
     return execute
 
 
+def _safe_stop_reason(output_obj: Any) -> str | None:
+    if output_obj is None:
+        return None
+    try:
+        raw_reason = getattr(output_obj, "stop_reason", None)
+    except (IndexError, AttributeError):
+        return None
+    return str(raw_reason or "").strip() or None
+
+
 @solver
 def pinpoint_json_solver() -> Solver:
     """Generate an answer and perform at most one logged retry on malformed JSON."""
@@ -116,7 +126,7 @@ def pinpoint_json_solver() -> Solver:
     async def solve(state: TaskState, gen: Generate) -> TaskState:
         state = await gen(state)
         raw = state.output.completion if state.output else ""
-        stop_reason = str(getattr(state.output, "stop_reason", "") or "").strip() or None
+        stop_reason = _safe_stop_reason(state.output)
         parsed = parse_model_response(raw, stop_reason=stop_reason)
         if parsed.parse_status == "format_error":
             state.messages.append(
@@ -161,13 +171,13 @@ def _record_job_progress(cfg: PinpointConfig) -> None:
 
 @scorer(metrics=[mean()])
 def pinpoint_scorer(data_dir: str | None = None):
-    """Score parsed geolocation predictions using Pinpoint's rising-weight tier rubric."""
+    """Score parsed geolocation predictions using Pinpoint Score v1 (LogAUC 25 m - 100 km, 0..100)."""
     cfg = PinpointConfig(data_dir=Path(data_dir).resolve()) if data_dir else get_config()
 
     async def score(state: TaskState, target: Target) -> Score:
         gt = json.loads(target.text)
         raw = state.output.completion if state.output else ""
-        stop_reason = str(getattr(state.output, "stop_reason", "") or "").strip() or None
+        stop_reason = _safe_stop_reason(state.output)
         parsed = parse_model_response(raw, stop_reason=stop_reason)
         breakdown = score_prediction(
             gt_lat=float(gt["lat"]),
@@ -178,11 +188,12 @@ def pinpoint_scorer(data_dir: str | None = None):
         )
         _record_job_progress(cfg)
         return Score(
-            value=float(breakdown.tier_points),
+            value=float(breakdown.pinpoint_score),
             answer=raw,
             explanation=(
                 f"status={parsed.parse_status}, "
                 f"dist_km={breakdown.distance_km}, "
+                f"pinpoint_score={breakdown.pinpoint_score}, "
                 f"pred_iso={parsed.country_iso2}"
             ),
             metadata={
@@ -198,8 +209,11 @@ def pinpoint_scorer(data_dir: str | None = None):
                 "hit_100km": breakdown.hit_100km,
                 "hit_10km": breakdown.hit_10km,
                 "hit_1km": breakdown.hit_1km,
+                "hit_250m": breakdown.hit_250m,
                 "hit_100m": breakdown.hit_100m,
+                "hit_25m": breakdown.hit_25m,
                 "hit_10m": breakdown.hit_10m,
+                "pinpoint_score": breakdown.pinpoint_score,
                 "tier_points": breakdown.tier_points,
                 "smooth_score": breakdown.smooth_score,
             },

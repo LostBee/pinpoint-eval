@@ -11,8 +11,13 @@ from dotenv import load_dotenv
 REPO_ROOT = Path(__file__).resolve().parents[2]
 load_dotenv(REPO_ROOT / ".env")
 
-SCORER_VERSION = "v2"
+SCORER_VERSION = "v1"
 
+# Pinpoint Score v1 (0..100): Log-Scale Accuracy AUC from 25 m (GPS floor) to 100 km
+PINPOINT_SCORE_D_MIN_KM: float = 0.025
+PINPOINT_SCORE_D_MAX_KM: float = 100.0
+
+# Archived pre-v1 cumulative tier weights (kept in DB/JSON for audit compatibility)
 TIER_WEIGHTS: dict[str, int] = {
     "continent": 1,
     "country": 2,

@@ -38,5 +38,7 @@ flowchart LR
 ## 3. Sequential Execution & Scoring (`src/pinpoint/runner.py`, `src/pinpoint/geo.py`, `src/pinpoint/importer.py`)
 
 - **Isolation:** `SequentialJobWorker` executes each queued job in an isolated subprocess (`python -m pinpoint.runner <job_id> <data_dir>`) with `max_samples=1` and `max_connections=1`.
-- **Scoring:** WGS84 geodesic distance (`geographiclib`) feeds cumulative weights: Continent (`+1`), Country (`+2`), `<= 100 km` (`+3`), `<= 10 km` (`+4`), `<= 1 km` (`+5`) for a max of `15` points, alongside `<= 100 m`, `<= 10 m`, IM2GPS (`25/200/750/2500 km`), Strict vs Adjusted means, Refusal rate, and smooth log-distance score (`5000 * exp(-d / 1492.7)`).
+- **Scoring (`Pinpoint Score v1`, `0–100`):** WGS84 geodesic distance $d$ (km, via `geographiclib`) from predicted coordinates to the camera location feeds a continuous Log-Scale Accuracy AUC score between a `25 m` (`0.025 km`) GPS floor and a `100 km` ceiling:
+  $$S(d) = 100 \cdot \operatorname{clip}\!\left(1 - \frac{\log_{10}(\max(d,\, 0.025) / 0.025)}{\log_{10}(100 / 0.025)},\; 0,\; 1\right)$$
+  (`≤ 25 m` = `100`, `100 m` = `83.3`, `250 m` = `72.2`, `1 km` = `55.5`, `10 km` = `27.8`, `≥ 100 km` or refusal/error = `0`). Reported alongside bootstrap 95% CIs, Median error, Adjusted (non-refusal) score, Refusal/Truncation/API-error rates, diagnostic hit rates (`Continent`, `Country`, `≤ 100 km`, `≤ 10 km`, `≤ 1 km`, `≤ 250 m`, `≤ 100 m`, `≤ 25 m`, `≤ 10 m`), and IM2GPS thresholds (`25/200/750/2500 km`).
 - **Official vs Variance:** First valid recorded result (`epoch == 1`) per `(set_id, track, model_config_id, photo_id)` is `is_official = 1`; manual single-photo reruns and repeats are recorded as `is_official = 0` (`Variance`).

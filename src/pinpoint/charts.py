@@ -27,7 +27,7 @@ def build_ranking_bars_svg(
     track_a: list[dict[str, Any]],
     track_b: list[dict[str, Any]],
 ) -> str:
-    """Render side-by-side horizontal bar chart comparing Track A and Track B Strict (/15)."""
+    """Render side-by-side horizontal bar chart comparing Track A and Track B Pinpoint Score (/100)."""
     by_model: dict[str, dict[str, Any]] = {}
     for track_label, items in (("A", track_a), ("B", track_b)):
         for item in items:
@@ -47,26 +47,26 @@ def build_ranking_bars_svg(
     entries = sorted(
         by_model.values(),
         key=lambda e: -max(
-            (e["A"]["strict_mean_points"] if e["A"] else 0.0),
-            (e["B"]["strict_mean_points"] if e["B"] else 0.0),
+            (e["A"]["strict_pinpoint_score"] if e["A"] else 0.0),
+            (e["B"]["strict_pinpoint_score"] if e["B"] else 0.0),
         ),
     )
 
     width = 800
     label_w = 275
-    bar_max_w = 400
+    bar_max_w = 380
     row_h = 54
     pad_top = 34
     height = pad_top + len(entries) * row_h + 24
 
     parts = [
         f'<svg viewBox="0 0 {width} {height}" width="100%" style="max-width:{width}px;background:#0f172a;border-radius:8px;border:1px solid #334155;">',
-        '<text x="16" y="22" fill="#e2e8f0" font-size="13" font-weight="700">Strict Score (/15) — Track A (light) vs Track B Web Search (dark)</text>',
+        '<text x="16" y="22" fill="#e2e8f0" font-size="13" font-weight="700">Pinpoint Score (/100) — Track A (light) vs Track B Web Search (dark)</text>',
     ]
 
-    # Vertical gridlines at 0, 5, 10, 15
-    for tick in (0, 5, 10, 15):
-        tx = label_w + (tick / 15.0) * bar_max_w
+    # Vertical gridlines at 0, 25, 50, 75, 100
+    for tick in (0, 25, 50, 75, 100):
+        tx = label_w + (tick / 100.0) * bar_max_w
         parts.append(f'<line x1="{tx:.1f}" y1="{pad_top}" x2="{tx:.1f}" y2="{height - 18}" stroke="#1e293b" stroke-width="1"/>')
         parts.append(f'<text x="{tx:.1f}" y="{height - 5}" fill="#64748b" font-size="11" text-anchor="middle">{tick}</text>')
 
@@ -83,14 +83,14 @@ def build_ranking_bars_svg(
                     f'<text x="{label_w + 6}" y="{by + 11}" fill="#475569" font-size="11">Track {trk}: —</text>'
                 )
                 continue
-            pts = float(agg["strict_mean_points"])
-            bw = max(2.0, (pts / 15.0) * bar_max_w)
+            pts = float(agg["strict_pinpoint_score"])
+            bw = max(2.0, (pts / 100.0) * bar_max_w)
             col = color_for_vendor(entry["vendor"], trk)
             parts.append(
                 f'<rect x="{label_w}" y="{by}" width="{bw:.1f}" height="14" rx="3" fill="{col}"/>'
             )
             parts.append(
-                f'<text x="{label_w + bw + 8:.1f}" y="{by + 11}" fill="#cbd5e1" font-size="11">Track {trk}: {pts:.2f}/15 (${agg["total_cost_usd"]:.4f})</text>'
+                f'<text x="{label_w + bw + 8:.1f}" y="{by + 11}" fill="#cbd5e1" font-size="11">Track {trk}: {pts:.1f}/100 (${agg["total_cost_usd"]:.2f})</text>'
             )
 
     parts.append("</svg>")

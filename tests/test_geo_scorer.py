@@ -4,7 +4,9 @@ from pinpoint.geo import (
     aggregate_run_metrics,
     bootstrap_ci,
     compute_naive_baseline,
+    compute_pinpoint_score,
     continent_for_location,
+    format_distance,
     geodesic_distance_km,
     normalize_country,
     parse_model_response,
@@ -52,7 +54,8 @@ def test_exact_hit_scores_max_15():
     s = score_prediction(49.6116, 6.1319, "LU", "EU", pred)
     assert s.distance_km is not None and s.distance_km < 0.01
     assert s.hit_continent and s.hit_country and s.hit_100km and s.hit_10km and s.hit_1km
-    assert s.hit_100m and s.hit_10m
+    assert s.hit_250m and s.hit_100m and s.hit_25m and s.hit_10m
+    assert s.pinpoint_score == 100.0
     assert s.tier_points == 15
     assert s.smooth_score == 5000.0
 
@@ -100,7 +103,26 @@ def test_strict_vs_adjusted_aggregation():
     agg = aggregate_run_metrics(rows)
     assert agg["strict_mean_points"] == 7.5
     assert agg["adjusted_mean_points"] == 15.0
+    assert agg["strict_pinpoint_score"] == round(compute_pinpoint_score(0.1) / 2.0, 2)
+    assert agg["adjusted_pinpoint_score"] == compute_pinpoint_score(0.1)
     assert agg["refusal_rate"] == 0.5
+
+
+def test_pinpoint_score_v1_formula_and_formatting():
+    assert compute_pinpoint_score(0.0) == 100.0
+    assert compute_pinpoint_score(0.025) == 100.0
+    assert 83.0 <= compute_pinpoint_score(0.1) <= 83.5
+    assert 72.0 <= compute_pinpoint_score(0.25) <= 72.5
+    assert 55.3 <= compute_pinpoint_score(1.0) <= 55.8
+    assert 27.5 <= compute_pinpoint_score(10.0) <= 28.0
+    assert compute_pinpoint_score(100.0) == 0.0
+    assert compute_pinpoint_score(500.0) == 0.0
+    assert compute_pinpoint_score(None) == 0.0
+
+    assert format_distance(0.059) == "59 m"
+    assert format_distance(1.425) == "1.43 km"
+    assert format_distance(525.1) == "525 km"
+    assert format_distance(None) == "—"
 
 
 def test_hardened_json_truncation_country_bounds_and_baselines():

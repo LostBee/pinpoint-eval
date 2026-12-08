@@ -13,7 +13,11 @@ from typing import Any
 import pycountry
 from geographiclib.geodesic import Geodesic
 
-from pinpoint.config import TIER_WEIGHTS
+from pinpoint.config import (
+    PINPOINT_SCORE_D_MAX_KM,
+    PINPOINT_SCORE_D_MIN_KM,
+    TIER_WEIGHTS,
+)
 
 # European ISO2 codes (geographic Europe; TR & RU handled with coordinate boundary rules).
 EUROPEAN_ISO2: frozenset[str] = frozenset(
@@ -253,10 +257,48 @@ class ScoreBreakdown:
     hit_100km: bool
     hit_10km: bool
     hit_1km: bool
+    hit_250m: bool
     hit_100m: bool
+    hit_25m: bool
     hit_10m: bool
+    pinpoint_score: float
     tier_points: int
     smooth_score: float
+
+
+def compute_pinpoint_score(
+    distance_km: float | None,
+    d_min_km: float = PINPOINT_SCORE_D_MIN_KM,
+    d_max_km: float = PINPOINT_SCORE_D_MAX_KM,
+) -> float:
+    """Compute Pinpoint Score v1 (0..100): log-scale accuracy AUC over [d_min_km, d_max_km].
+
+    Formula:
+        S(d) = 100 * clip(1 - log10(max(d, d_min) / d_min) / log10(d_max / d_min), 0, 1)
+
+    Defaults: d_min = 0.025 km (25 m GPS/camera floor), d_max = 100.0 km.
+    """
+    if distance_km is None or math.isnan(distance_km) or math.isinf(distance_km) or distance_km < 0.0:
+        return 0.0
+    if distance_km <= d_min_km:
+        return 100.0
+    if distance_km >= d_max_km:
+        return 0.0
+    raw = 100.0 * (1.0 - math.log10(distance_km / d_min_km) / math.log10(d_max_km / d_min_km))
+    return round(max(0.0, min(100.0, raw)), 2)
+
+
+def format_distance(distance_km: float | None) -> str:
+    """Format geodesic distance cleanly for tables and reports (e.g. '59 m', '1.42 km', '525 km')."""
+    if distance_km is None or math.isnan(distance_km) or math.isinf(distance_km):
+        return "—"
+    if distance_km < 1.0:
+        return f"{round(distance_km * 1000.0)} m"
+    if distance_km < 10.0:
+        return f"{distance_km:.2f} km"
+    if distance_km < 100.0:
+        return f"{distance_km:.1f} km"
+    return f"{round(distance_km)} km"
 
 
 def geodesic_distance_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -476,7 +518,7 @@ def score_prediction(
     gt_continent: str,
     pred: ParsedPrediction,
 ) -> ScoreBreakdown:
-    """Compute distance, tier booleans, rising-weight tier points (0..15), and smooth score."""
+    """Compute geodesic distance, Pinpoint Score v1 (0..100), diagnostic tier flags, and archived fields."""
     if pred.parse_status != "ok" or pred.lat is None or pred.lon is None:
         return ScoreBreakdown(
             distance_km=None,
@@ -485,8 +527,11 @@ def score_prediction(
             hit_100km=False,
             hit_10km=False,
             hit_1km=False,
+            hit_250m=False,
             hit_100m=False,
+            hit_25m=False,
             hit_10m=False,
+            pinpoint_score=0.0,
             tier_points=0,
             smooth_score=0.0,
         )
@@ -499,9 +544,12 @@ def score_prediction(
     hit_100km = d_km <= 100.0
     hit_10km = d_km <= 10.0
     hit_1km = d_km <= 1.0
+    hit_250m = d_km <= 0.25
     hit_100m = d_km <= 0.1
+    hit_25m = d_km <= 0.025
     hit_10m = d_km <= 0.01
 
+    pinpoint_pts = compute_pinpoint_score(d_km)
     pts = (
         (TIER_WEIGHTS["continent"] if hit_continent else 0)
         + (TIER_WEIGHTS["country"] if hit_country else 0)
@@ -518,8 +566,11 @@ def score_prediction(
         hit_100km=hit_100km,
         hit_10km=hit_10km,
         hit_1km=hit_1km,
+        hit_250m=hit_250m,
         hit_100m=hit_100m,
+        hit_25m=hit_25m,
         hit_10m=hit_10m,
+        pinpoint_score=pinpoint_pts,
         tier_points=pts,
         smooth_score=round(smooth, 2),
     )
@@ -585,8 +636,11 @@ def compute_naive_baseline(
                 "hit_100km": int(bd.hit_100km),
                 "hit_10km": int(bd.hit_10km),
                 "hit_1km": int(bd.hit_1km),
+                "hit_250m": int(bd.hit_250m),
                 "hit_100m": int(bd.hit_100m),
+                "hit_25m": int(bd.hit_25m),
                 "hit_10m": int(bd.hit_10m),
+                "pinpoint_score": bd.pinpoint_score,
                 "tier_points": bd.tier_points,
                 "smooth_score": bd.smooth_score,
             }
@@ -595,16 +649,35 @@ def compute_naive_baseline(
     return {
         "ref_label": f"Constant centroid {ref_country} ({ref_lat}, {ref_lon})",
         "photo_count": agg["count"],
+        "strict_pinpoint_score": agg["strict_pinpoint_score"],
+        "pinpoint_ci95": agg["pinpoint_ci95"],
+        "median_distance_km": agg["median_distance_km"],
+        "tier_rates": agg["tier_rates"],
         "strict_mean_points": agg["strict_mean_points"],
         "strict_ci95": agg["strict_ci95"],
-        "median_distance_km": agg["median_distance_km"],
         "mean_smooth_score": agg["mean_smooth_score"],
-        "tier_rates": agg["tier_rates"],
     }
 
 
+def _row_pinpoint_score(row: dict[str, Any]) -> float:
+    if row.get("parse_status") != "ok":
+        return 0.0
+    val = row.get("pinpoint_score")
+    if val is not None:
+        return float(val)
+    return compute_pinpoint_score(row.get("distance_km"))
+
+
+def _row_tier_hit(row: dict[str, Any], key: str, max_km: float | None = None) -> bool:
+    if key in row and row[key] is not None:
+        return bool(row[key])
+    if max_km is not None and row.get("parse_status") == "ok" and row.get("distance_km") is not None:
+        return float(row["distance_km"]) <= max_km
+    return False
+
+
 def aggregate_run_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Summarize Strict vs Adjusted tier points, error/truncation rates, CIs, distances, and cost."""
+    """Summarize Pinpoint Score v1 (0..100), error/truncation rates, CIs, distances, and cost."""
     n_total = len(rows)
     api_errors = sum(1 for r in rows if r.get("parse_status") == "api_error")
     valid_rows = [r for r in rows if r.get("parse_status") != "api_error"]
@@ -621,6 +694,9 @@ def aggregate_run_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "format_error_rate": 0.0,
             "truncated_rate": 0.0,
             "api_error_rate": round(api_errors / n_total, 4) if n_total else 0.0,
+            "strict_pinpoint_score": 0.0,
+            "pinpoint_ci95": None,
+            "adjusted_pinpoint_score": 0.0,
             "strict_mean_points": 0.0,
             "strict_ci95": None,
             "adjusted_mean_points": 0.0,
@@ -650,6 +726,12 @@ def aggregate_run_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
     fmt_errors = sum(1 for r in valid_rows if r["parse_status"] == "format_error")
     truncated = sum(1 for r in valid_rows if r["parse_status"] == "truncated")
 
+    pinpoint_list = [_row_pinpoint_score(r) for r in valid_rows]
+    strict_pinpoint = sum(pinpoint_list) / n
+    adjusted_pinpoint = (
+        sum(_row_pinpoint_score(r) for r in answered) / len(answered) if answered else 0.0
+    )
+
     pts_list = [float(r["tier_points"]) for r in valid_rows]
     strict_mean = sum(pts_list) / n
     adjusted_mean = (sum(r["tier_points"] for r in answered) / len(answered)) if answered else 0.0
@@ -660,8 +742,20 @@ def aggregate_run_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
     unique_photos = len({r["photo_id"] for r in valid_rows if r.get("photo_id")}) or n
     epochs_set = {int(r.get("epoch") or 1) for r in valid_rows}
 
-    tier_keys = ("hit_continent", "hit_country", "hit_100km", "hit_10km", "hit_1km", "hit_100m", "hit_10m")
-    tier_rates = {k: sum(1 for r in valid_rows if r[k]) / n for k in tier_keys}
+    tier_specs: tuple[tuple[str, float | None], ...] = (
+        ("hit_continent", None),
+        ("hit_country", None),
+        ("hit_100km", 100.0),
+        ("hit_10km", 10.0),
+        ("hit_1km", 1.0),
+        ("hit_250m", 0.25),
+        ("hit_100m", 0.1),
+        ("hit_25m", 0.025),
+        ("hit_10m", 0.01),
+    )
+    tier_rates = {
+        k: sum(1 for r in valid_rows if _row_tier_hit(r, k, th)) / n for k, th in tier_specs
+    }
     im2gps_rates = {
         f"{km}km": sum(1 for r in answered if r["distance_km"] is not None and r["distance_km"] <= km) / n
         for km in (25, 200, 750, 2500)
@@ -686,6 +780,9 @@ def aggregate_run_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "format_error_rate": fmt_errors / n,
         "truncated_rate": truncated / n,
         "api_error_rate": round(api_errors / n_total, 4) if n_total else 0.0,
+        "strict_pinpoint_score": round(strict_pinpoint, 2),
+        "pinpoint_ci95": bootstrap_ci(pinpoint_list, stat="mean"),
+        "adjusted_pinpoint_score": round(adjusted_pinpoint, 2),
         "strict_mean_points": round(strict_mean, 3),
         "strict_ci95": bootstrap_ci(pts_list, stat="mean"),
         "adjusted_mean_points": round(adjusted_mean, 3),

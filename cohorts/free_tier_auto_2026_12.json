@@ -1,0 +1,75 @@
+{
+  "name": "free_tier_auto_2026_12",
+  "description": "Free-tier consumer default/auto model configurations for the Big 4 US labs (OpenAI, Anthropic, Google, xAI) plus DeepSeek and Alibaba (Qwen), verified on OpenRouter (vision + tools + reasoning) as of December 2026.",
+  "set_name": "europe",
+  "set_version": 1,
+  "tracks": ["A", "B"],
+  "models": [
+    {
+      "id": "openai-gpt6-luna-auto",
+      "vendor": "openai",
+      "family": "gpt-6-luna",
+      "tier": "free",
+      "openrouter_id": "openrouter/openai/gpt-6-luna",
+      "reasoning_effort": "none",
+      "est_usd_per_1m_in": 0.10,
+      "est_usd_per_1m_out": 0.50,
+      "notes": "ChatGPT Free default (GPT-6 Luna Instant mode, no reasoning effort slider)."
+    },
+    {
+      "id": "deepseek-v41-flash-auto",
+      "vendor": "deepseek",
+      "family": "deepseek-v4.1-flash",
+      "tier": "free",
+      "openrouter_id": "openrouter/deepseek/deepseek-v4.1-flash",
+      "reasoning_effort": "high",
+      "est_usd_per_1m_in": 0.0503,
+      "est_usd_per_1m_out": 0.48,
+      "notes": "chat.deepseek.com Free default with DeepThink enabled (sole vision-capable DeepSeek V4 model on OpenRouter)."
+    },
+    {
+      "id": "xai-grok47-free-auto",
+      "vendor": "xai",
+      "family": "grok-4.7",
+      "tier": "free",
+      "openrouter_id": "openrouter/x-ai/grok-4.7",
+      "reasoning_effort": "low",
+      "est_usd_per_1m_in": 2.00,
+      "est_usd_per_1m_out": 6.00,
+      "notes": "grok.com Free Auto/Fast mode (Grok 4.7 requires thinking enabled; 'none' is rejected)."
+    },
+    {
+      "id": "qwen-qwen4-max-auto",
+      "vendor": "alibaba",
+      "family": "qwen4-max",
+      "tier": "free",
+      "openrouter_id": "openrouter/qwen/qwen4-max",
+      "reasoning_effort": "high",
+      "est_usd_per_1m_in": 1.425,
+      "est_usd_per_1m_out": 4.275,
+      "notes": "chat.qwen.ai Free consumer chat flagship default (Qwen4-Max with reasoning enabled by default)."
+    },
+    {
+      "id": "anthropic-sonnet55-auto",
+      "vendor": "anthropic",
+      "family": "claude-sonnet-5.5",
+      "tier": "free",
+      "openrouter_id": "openrouter/anthropic/claude-sonnet-5.5",
+      "reasoning_effort": "high",
+      "est_usd_per_1m_in": 2.00,
+      "est_usd_per_1m_out": 10.00,
+      "notes": "claude.ai Free default (Claude Sonnet 5.5; adaptive thinking always-on, documented default effort 'high')."
+    },
+    {
+      "id": "google-gemini4-hydrogen-auto",
+      "vendor": "google",
+      "family": "gemini-4-hydrogen",
+      "tier": "free",
+      "openrouter_id": "openrouter/google/gemini-4-hydrogen",
+      "reasoning_effort": "high",
+      "est_usd_per_1m_in": 1.50,
+      "est_usd_per_1m_out": 7.50,
+      "notes": "Gemini app Free Auto backing model (Gemini 4 Hydrogen; documented native default thinking level 'high')."
+    }
+  ]
+}

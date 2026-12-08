@@ -18,7 +18,7 @@
     <thead>
       <tr>
         <th>Photo</th><th>Truth</th><th>Guess</th><th>Status</th>
-        <th>Dist km</th><th>Pts (/15)</th><th>≤100m / ≤10m</th><th>Usage</th><th>Official</th><th>Rerun</th>
+        <th>Error</th><th>Pinpoint (/100)</th><th>≤25m / ≤100m / ≤1km</th><th>Usage</th><th>Official</th><th>Rerun</th>
       </tr>
     </thead>
     <tbody>
@@ -44,15 +44,15 @@
         <td>{{ row.parse_status }}</td>
         <td>
           {% if row.distance_km is not none %}
-            {% if row.distance_km <= 1.0 %}<span class="badge badge-ok">{{ "%.2f"|format(row.distance_km) }}</span>
-            {% elif row.distance_km <= 10.0 %}<span class="badge badge-blue">{{ "%.2f"|format(row.distance_km) }}</span>
-            {% elif row.distance_km <= 100.0 %}<span class="badge badge-warn">{{ "%.2f"|format(row.distance_km) }}</span>
-            {% else %}<span class="badge badge-err">{{ "%.2f"|format(row.distance_km) }}</span>
+            {% if row.distance_km <= 0.1 %}<span class="badge badge-ok">{{ row.distance_km | fmt_dist }}</span>
+            {% elif row.distance_km <= 1.0 %}<span class="badge badge-blue">{{ row.distance_km | fmt_dist }}</span>
+            {% elif row.distance_km <= 10.0 %}<span class="badge badge-warn">{{ row.distance_km | fmt_dist }}</span>
+            {% else %}<span class="badge badge-err">{{ row.distance_km | fmt_dist }}</span>
             {% endif %}
           {% else %}—{% endif %}
         </td>
-        <td><strong>{{ row.tier_points }}</strong></td>
-        <td>{{ "✓" if row.hit_100m else "·" }} / {{ "✓" if row.hit_10m else "·" }}</td>
+        <td><strong>{{ "%.1f"|format(row.pinpoint_score or 0) }}</strong></td>
+        <td>{{ "✓" if row.hit_25m else "·" }} / {{ "✓" if row.hit_100m else "·" }} / {{ "✓" if row.hit_1km else "·" }}</td>
         <td class="muted">{{ row.tokens_in }}/{{ row.tokens_out }} tok{% if row.tokens_reasoning %} ({{ row.tokens_reasoning }} reas){% endif %}<br/>{{ "%.1f"|format((row.latency_ms or 0) / 1000) }}s · ${{ "%.4f"|format(row.cost_usd or 0) }}</td>
         <td>{{ "Official" if row.is_official else "Variance" }}</td>
         <td>

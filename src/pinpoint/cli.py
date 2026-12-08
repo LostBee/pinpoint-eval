@@ -17,6 +17,7 @@ from pinpoint.runner import (
     export_audit_bundle,
     export_public_release,
     export_summary_files,
+    run_cohort_batch,
     verify_audit_commitment,
 )
 
@@ -51,6 +52,49 @@ def main(argv: list[str] | None = None) -> int:
     )
     ver_p.add_argument("audit_dir", help="Path to audit bundle directory containing audit_manifest.json")
     sub.add_parser("backfill-logs", help="Re-import existing .eval logs to update tokens, reasoning, latency, and cost")
+
+    batch_p = sub.add_parser(
+        "run-batch",
+        help="Programmatically register and run a cohort manifest with automatic per-photo resume",
+    )
+    batch_p.add_argument("--manifest", required=True, help="Path to JSON cohort manifest")
+    batch_p.add_argument("--set-id", default=None, help="Optional image_set UUID override")
+    batch_p.add_argument(
+        "--tracks",
+        default=None,
+        help="Comma-separated tracks override (e.g. A or A,B; defaults to manifest tracks)",
+    )
+    batch_p.add_argument(
+        "--models",
+        default=None,
+        help="Comma-separated model_config_id subset to run from manifest",
+    )
+    batch_p.add_argument("--dry-run", action="store_true", help="Show coverage and cost plan without running")
+    batch_p.add_argument(
+        "--smoke",
+        type=int,
+        default=None,
+        help="Run until each model reaches N photos (e.g. --smoke 1) to validate OpenRouter settings",
+    )
+    batch_p.add_argument("--max-retries", type=int, default=2, help="Max automatic resume retries per model/track")
+    batch_p.add_argument(
+        "--max-run-cost-usd",
+        type=float,
+        default=None,
+        help="Override PINPOINT_MAX_RUN_COST_USD per subprocess run",
+    )
+    batch_p.add_argument(
+        "--total-budget-usd",
+        type=float,
+        default=None,
+        help="Stop starting new models if cumulative batch spend exceeds this USD amount",
+    )
+    batch_p.add_argument(
+        "--concurrency",
+        type=int,
+        default=1,
+        help="Number of distinct models to run in parallel (each model still runs 1 photo at a time)",
+    )
 
     args = parser.parse_args(argv)
     cfg = get_config()
@@ -104,6 +148,39 @@ def main(argv: list[str] | None = None) -> int:
         print(f"Backfilled {n} run(s) from .eval logs.")
         conn.close()
         return 0
+
+    if args.command == "run-batch":
+        conn.close()
+        manifest_path = Path(args.manifest).resolve()
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        tracks_list = [t.strip() for t in args.tracks.split(",") if t.strip()] if args.tracks else None
+        model_list = [m.strip() for m in args.models.split(",") if m.strip()] if args.models else None
+        summary = run_cohort_batch(
+            cfg=cfg,
+            manifest=manifest,
+            tracks=tracks_list,
+            set_id=args.set_id,
+            model_ids=model_list,
+            dry_run=bool(args.dry_run),
+            smoke_limit=args.smoke,
+            max_retries=int(args.max_retries),
+            max_run_cost_usd=args.max_run_cost_usd,
+            total_budget_usd=args.total_budget_usd,
+            concurrency=int(args.concurrency),
+        )
+        print("\n=== BATCH SUMMARY ===")
+        for row in summary:
+            eff = row["reasoning_effort"] or "default"
+            print(
+                f"Track {row['track']} | {row['model_config_id']:30s} | "
+                f"{row['openrouter_id']} [{eff}] | "
+                f"{row['done_before']}->{row['done_after']}/{row['total']} | "
+                f"status={row['status']} | spent=${row['spent_usd']:.3f} (est=${row['est_usd']:.2f})"
+            )
+            if row.get("error"):
+                print(f"    error: {row['error']}")
+        any_failed = any(r["status"] not in ("done", "skip", "planned") for r in summary)
+        return 1 if any_failed else 0
 
     if args.command == "serve":
         conn.close()

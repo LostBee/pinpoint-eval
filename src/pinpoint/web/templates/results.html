@@ -47,8 +47,8 @@
     <thead>
       <tr>
         <th>#</th><th>Set</th><th>Model</th><th>N</th>
-        <th>Strict (/15) [95% CI]</th><th>Adjusted (/15)</th><th>Refusal</th>
-        <th>Median km</th><th>Smooth</th>
+        <th>Pinpoint Score (/100) [95% CI]</th><th>Adjusted (/100)</th><th>Median Error</th>
+        <th>≤25 m</th><th>≤100 m</th><th>≤1 km</th><th>Refusal</th>
         {% if "Track B" in title %}<th>Searches</th>{% endif %}
         <th>Total Time</th><th>Mean Latency</th><th>Cost</th><th>Details</th>
       </tr>
@@ -57,6 +57,7 @@
       {% for item in items %}
       {% set r = item.run %}
       {% set a = item.agg %}
+      {% set t = a.tier_rates %}
       <tr>
         <td><strong>{{ loop.index }}</strong></td>
         <td>{{ r.set_name }} v{{ r.set_version }}</td>
@@ -66,17 +67,19 @@
         </td>
         <td>{{ a.unique_photos or a.count }}/{{ r.set_photo_count or a.count }}</td>
         <td>
-          <strong>{{ "%.2f"|format(a.strict_mean_points) }}</strong>
-          {% if a.strict_ci95 %}<span class="muted">[{{ "%.2f"|format(a.strict_ci95[0]) }}, {{ "%.2f"|format(a.strict_ci95[1]) }}]</span>{% endif %}
+          <strong>{{ "%.1f"|format(a.strict_pinpoint_score) }}</strong>
+          {% if a.pinpoint_ci95 %}<span class="muted">[{{ "%.1f"|format(a.pinpoint_ci95[0]) }}, {{ "%.1f"|format(a.pinpoint_ci95[1]) }}]</span>{% endif %}
         </td>
-        <td>{{ "%.2f"|format(a.adjusted_mean_points) }}</td>
+        <td>{{ "%.1f"|format(a.adjusted_pinpoint_score) }}</td>
+        <td>{{ a.median_distance_km | fmt_dist }}</td>
+        <td>{{ "%.1f%%"|format((t.get('hit_25m', 0) or 0) * 100) }}</td>
+        <td>{{ "%.1f%%"|format((t.get('hit_100m', 0) or 0) * 100) }}</td>
+        <td>{{ "%.1f%%"|format((t.get('hit_1km', 0) or 0) * 100) }}</td>
         <td>{{ "%.0f%%"|format(a.refusal_rate * 100) }}</td>
-        <td>{{ "%.3f"|format(a.median_distance_km) if a.median_distance_km is not none else "—" }}</td>
-        <td>{{ "%.0f"|format(a.mean_smooth_score) }}</td>
         {% if "Track B" in title %}<td>{{ a.total_searches }}</td>{% endif %}
         <td>{% if (a.total_time_s or 0) >= 60 %}{{ "%.1f min"|format(a.total_time_s / 60) }}{% else %}{{ "%.1f s"|format(a.total_time_s or 0) }}{% endif %}</td>
-        <td>{{ "%.2f s"|format(a.mean_latency_s or 0) }}</td>
-        <td>${{ "%.4f"|format(a.total_cost_usd) }}</td>
+        <td>{{ "%.1f s"|format(a.mean_latency_s or 0) }}</td>
+        <td>${{ "%.2f"|format(a.total_cost_usd) }}</td>
         <td><a href="/results/official/{{ r.set_id }}/{{ r.track }}/{{ r.model_config_id }}" style="color:#93c5fd;">Inspect</a></td>
       </tr>
       {% endfor %}
@@ -115,18 +118,20 @@
     </tbody>
   </table>
 
-  <h4 style="margin:18px 0 8px;color:#cbd5e1;">Full Tier Breakdown &amp; Distance Curve</h4>
+  <h4 style="margin:18px 0 8px;color:#cbd5e1;">Diagnostic Accuracy Thresholds &amp; Distance Curve</h4>
   <table>
     <thead>
       <tr>
         <th>Model</th>
-        <th>Continent (+1)</th>
-        <th>Country (+2)</th>
-        <th>≤100 km (+3)</th>
-        <th>≤10 km (+4)</th>
-        <th>≤1 km (+5)</th>
-        <th>≤100 m (rep.)</th>
-        <th>≤10 m (rep.)</th>
+        <th>Continent</th>
+        <th>Country</th>
+        <th>≤100 km</th>
+        <th>≤10 km</th>
+        <th>≤1 km</th>
+        <th>≤250 m</th>
+        <th>≤100 m</th>
+        <th>≤25 m</th>
+        <th>≤10 m</th>
         <th>IM2GPS (25/200/750/2500 km)</th>
       </tr>
     </thead>
@@ -137,10 +142,10 @@
       {% set im = item.agg.im2gps_rates %}
       <tr>
         <td><code>{{ r.model_label }}</code></td>
-        {% for k, color in [('hit_continent','#94a3b8'), ('hit_country','#60a5fa'), ('hit_100km','#38bdf8'), ('hit_10km','#34d399'), ('hit_1km','#10b981'), ('hit_100m','#a78bfa'), ('hit_10m','#f472b6')] %}
+        {% for k, color in [('hit_continent','#94a3b8'), ('hit_country','#60a5fa'), ('hit_100km','#38bdf8'), ('hit_10km','#34d399'), ('hit_1km','#10b981'), ('hit_250m','#2dd4bf'), ('hit_100m','#a78bfa'), ('hit_25m','#c084fc'), ('hit_10m','#f472b6')] %}
         {% set pct = (t.get(k, 0) or 0) * 100 %}
-        <td style="min-width:85px;">
-          <div style="font-size:12px;font-weight:600;">{{ "%.0f%%"|format(pct) }}</div>
+        <td style="min-width:74px;">
+          <div style="font-size:12px;font-weight:600;">{{ "%.1f%%"|format(pct) }}</div>
           <div style="background:#0f172a;height:7px;border-radius:4px;overflow:hidden;margin-top:3px;">
             <div style="width:{{ pct }}%;height:100%;background:{{ color }};"></div>
           </div>
@@ -165,7 +170,7 @@
   <h3>Incomplete / In-Progress Official Runs (Excluded from Official Leaderboard)</h3>
   <p class="muted">Runs below have not yet completed every photo in their frozen set and are excluded from official rankings.</p>
   <table>
-    <thead><tr><th>Set</th><th>Track</th><th>Model</th><th>Progress</th><th>Strict (/15)</th><th>Details</th></tr></thead>
+    <thead><tr><th>Set</th><th>Track</th><th>Model</th><th>Progress</th><th>Pinpoint (/100)</th><th>Median Error</th><th>Details</th></tr></thead>
     <tbody>
       {% for item in incomplete_runs %}
       {% set r = item.run %}
@@ -175,7 +180,8 @@
         <td>{{ r.track }}</td>
         <td><code>{{ r.model_label }}</code></td>
         <td><span class="badge badge-warn">{{ a.unique_photos or a.count }} / {{ r.set_photo_count }}</span></td>
-        <td>{{ "%.2f"|format(a.strict_mean_points) }}</td>
+        <td>{{ "%.1f"|format(a.strict_pinpoint_score) }}</td>
+        <td>{{ a.median_distance_km | fmt_dist }}</td>
         <td><a href="/results/official/{{ r.set_id }}/{{ r.track }}/{{ r.model_config_id }}" style="color:#93c5fd;">Inspect</a></td>
       </tr>
       {% endfor %}
@@ -207,7 +213,7 @@
     <thead>
       <tr>
         <th>Run</th><th>Set</th><th>Track</th><th>Model</th><th>Role</th>
-        <th>Strict (/15)</th><th>Median km</th><th>Total Time</th><th>Mean Lat</th><th>Reasoning Tok</th><th>Cost</th><th>Inspect</th>
+        <th>Pinpoint (/100)</th><th>Median Error</th><th>Total Time</th><th>Mean Lat</th><th>Reasoning Tok</th><th>Cost</th><th>Inspect</th>
       </tr>
     </thead>
     <tbody>
@@ -226,8 +232,8 @@
             <span class="badge badge-warn">Variance / Repeat</span>
           {% endif %}
         </td>
-        <td><strong>{{ "%.2f"|format(a.strict_mean_points) }}</strong></td>
-        <td>{{ "%.3f"|format(a.median_distance_km) if a.median_distance_km is not none else "—" }}</td>
+        <td><strong>{{ "%.1f"|format(a.strict_pinpoint_score) }}</strong></td>
+        <td>{{ a.median_distance_km | fmt_dist }}</td>
         <td>{% if (a.total_time_s or 0) >= 60 %}{{ "%.1f min"|format(a.total_time_s / 60) }}{% else %}{{ "%.1f s"|format(a.total_time_s or 0) }}{% endif %}</td>
         <td>{{ "%.2f s"|format(a.mean_latency_s or 0) }}</td>
         <td>{{ a.mean_tokens_reasoning or 0 }} avg</td>

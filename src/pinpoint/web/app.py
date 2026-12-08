@@ -31,6 +31,7 @@ from pinpoint.geo import (
     aggregate_run_metrics,
     continent_for_location,
     european_country_choices,
+    format_distance,
     normalize_country,
 )
 from pinpoint.importer import collect_incomplete_official_runs, collect_official_leaderboard
@@ -81,6 +82,7 @@ def create_app(cfg: PinpointConfig | None = None, start_worker: bool = True) -> 
 
     app = FastAPI(title="Pinpoint (pinpoint-eval)", lifespan=lifespan)
     templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
+    templates.env.filters["fmt_dist"] = format_distance
 
     def _db():
         return connect_db(config.db_path)

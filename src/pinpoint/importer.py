@@ -11,7 +11,7 @@ from typing import Any
 
 from inspect_ai.log import EvalLog, read_eval_log
 
-from pinpoint.config import format_model_label, normalize_reasoning_effort
+from pinpoint.config import SCORER_VERSION, format_model_label, normalize_reasoning_effort
 from pinpoint.db import utc_now
 from pinpoint.geo import aggregate_run_metrics, parse_model_response, score_prediction
 
@@ -25,6 +25,17 @@ def _count_tool_calls(sample: Any) -> int:
         if tcalls:
             count += len(tcalls)
     return count
+
+
+def _extract_stop_reason(output_obj: Any) -> str | None:
+    """Safely read stop_reason from Inspect AI ModelOutput (guards empty choices list)."""
+    if output_obj is None:
+        return None
+    try:
+        raw_reason = getattr(output_obj, "stop_reason", None)
+    except (IndexError, AttributeError):
+        return None
+    return str(raw_reason or "").strip() or None
 
 
 def _extract_upstream_provider(sample: Any) -> str | None:
@@ -171,7 +182,7 @@ def import_eval_log(
 
         output_obj = getattr(sample, "output", None)
         raw_text = output_obj.completion if output_obj else ""
-        stop_reason = str(getattr(output_obj, "stop_reason", "") or "").strip() or None
+        stop_reason = _extract_stop_reason(output_obj)
         upstream_provider = _extract_upstream_provider(sample)
 
         if getattr(sample, "error", None) is not None and not raw_text:
@@ -243,8 +254,9 @@ def import_eval_log(
                 tokens_in, tokens_out, tokens_reasoning, tokens_cached,
                 latency_ms, cost_usd, distance_km,
                 hit_continent, hit_country, hit_100km, hit_10km, hit_1km,
-                hit_100m, hit_10m, tier_points, smooth_score
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                hit_250m, hit_100m, hit_25m, hit_10m,
+                pinpoint_score, tier_points, smooth_score
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 str(uuid.uuid4()),
@@ -275,8 +287,11 @@ def import_eval_log(
                 1 if breakdown.hit_100km else 0,
                 1 if breakdown.hit_10km else 0,
                 1 if breakdown.hit_1km else 0,
+                1 if breakdown.hit_250m else 0,
                 1 if breakdown.hit_100m else 0,
+                1 if breakdown.hit_25m else 0,
                 1 if breakdown.hit_10m else 0,
+                breakdown.pinpoint_score,
                 breakdown.tier_points,
                 breakdown.smooth_score,
             ),
@@ -292,7 +307,7 @@ def backfill_runs_from_eval_logs(conn: sqlite3.Connection) -> int:
     """Re-import all runs whose .eval log file still exists on disk (e.g. after schema upgrades)."""
     runs = conn.execute(
         "SELECT id, set_id, track, model_config_id, prompt_version_id, scorer_version, "
-        "harness_manifest_json, inspect_log_path, git_commit, override_reason "
+        "harness_manifest_json, inspect_log_path, status, git_commit, override_reason "
         "FROM runs WHERE inspect_log_path IS NOT NULL ORDER BY started_at ASC"
     ).fetchall()
     updated = 0
@@ -300,6 +315,7 @@ def backfill_runs_from_eval_logs(conn: sqlite3.Connection) -> int:
         lpath = Path(r["inspect_log_path"])
         if not lpath.exists():
             continue
+        is_incomplete = r["status"] == "incomplete"
         import_eval_log(
             conn=conn,
             log_path=lpath,
@@ -310,7 +326,9 @@ def backfill_runs_from_eval_logs(conn: sqlite3.Connection) -> int:
             prompt_version_id=r["prompt_version_id"],
             git_commit=r["git_commit"],
             override_reason=r["override_reason"],
-            scorer_version=r["scorer_version"] or "v1",
+            skip_sample_errors=is_incomplete,
+            run_status_override="incomplete" if is_incomplete else None,
+            scorer_version=SCORER_VERSION,
             harness_manifest_json=r["harness_manifest_json"],
         )
         updated += 1
@@ -488,8 +506,9 @@ def collect_official_leaderboard(
             official_b.append(item)
 
     sort_key = lambda x: (
-        -x["agg"]["strict_mean_points"],
+        -x["agg"]["strict_pinpoint_score"],
         x["agg"]["median_distance_km"] if x["agg"]["median_distance_km"] is not None else 999999.0,
+        -x["agg"]["strict_mean_points"],
     )
     official_a.sort(key=sort_key)
     official_b.sort(key=sort_key)

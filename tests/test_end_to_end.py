@@ -160,7 +160,14 @@ def test_inspect_eval_mockllm_and_rerun_history(tmp_path: Path):
     summary_obj = json.loads((pub_dir / "summary.json").read_text(encoding="utf-8"))
     assert "harness_manifest" in summary_obj and "naive_baseline" in summary_obj
     assert len(summary_obj["official_runs"]) == 1
-    assert summary_obj["official_runs"][0]["strict_ci95"] is not None
+    pub_run = summary_obj["official_runs"][0]
+    assert pub_run["pinpoint_ci95"] is not None
+    assert "strict_pinpoint_score" in pub_run
+    assert "strict_mean_points" not in pub_run
+    assert "mean_smooth_score" not in pub_run
+    readme_text = (pub_dir / "README.md").read_text(encoding="utf-8")
+    assert "Pinpoint Score (/100)" in readme_text
+    assert "Legacy" not in readme_text
 
     # Confidential NDA audit export + commitment verification round-trip
     audit_dir = export_audit_bundle(conn, cfg, set_id=set_id)
@@ -237,6 +244,9 @@ def test_web_ui_routes_smoke(tmp_path: Path):
         assert pool_resp.status_code == 200
         assert "openstreetmap.org/?mlat=49.6116" in pool_resp.text
         assert "google.com/maps?q=49.6116,6.1319" in pool_resp.text
+        assert "pool-thumb-btn" in pool_resp.text
+        assert 'id="photo-lightbox"' in pool_resp.text
+        assert 'id="photo-lightbox-close"' in pool_resp.text
         client.post("/sets/create", data={"name": "europe", "version": "1"})
         sets_resp = client.get("/sets")
         assert sets_resp.status_code == 200

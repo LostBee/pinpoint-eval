@@ -22,19 +22,33 @@ Each model configuration supports OpenRouter's unified `reasoning.effort` parame
 
 `none` · `minimal` · `low` · `medium` · `high` · `xhigh` · `max` *(or omitted for model default)*
 
-## Scoring Rubric (Max 15 Points / Photo)
+## Scoring Method — Pinpoint Score `v1` (0–100)
 
-Cumulative rising tier weights computed via WGS84 geodesic distance (`geographiclib`) from predicted coordinates to the **camera/photographer position**:
+Each photo is scored purely on **WGS84 geodesic distance** $d$ (in km, via `geographiclib`) from the predicted coordinates to the **camera/photographer position** using **Log-Scale Accuracy AUC** between a `25 m` (`0.025 km`) GPS/camera floor and a `100 km` ceiling:
 
-| Tier | Condition | Points |
-|---|---|---:|
-| Continent | Match (`TR` evaluated as `EU` for European Thrace / Istanbul `lat >= 40.0°N` and `lon <= 29.15°E` else `AS`; `RU` as `EU` for `lon <= 60.0°E` else `AS`) | +1 |
-| Country | Exact ISO-3166 alpha-2 match | +2 |
-| `<= 100 km` | Geodesic distance `<= 100 km` | +3 |
-| `<= 10 km` | Geodesic distance `<= 10 km` | +4 |
-| `<= 1 km` | Geodesic distance `<= 1 km` | +5 |
+$$
+S(d) = 100 \cdot \operatorname{clip}\!\left(1 - \frac{\log_{10}(\max(d,\, 0.025) / 0.025)}{\log_{10}(100 / 0.025)},\; 0,\; 1\right)
+$$
 
-Additional reported diagnostics: `<= 100 m`, `<= 10 m`, IM2GPS thresholds (`25 / 200 / 750 / 2500 km`), Strict vs Adjusted (non-refusal) scores with bootstrap 95% CIs, Refusal / Truncation / API-error rates, Median km error, Naive Europe-centroid floor, and Smooth log-distance score. Multi-epoch runs (`epochs = 1, 3, 5`) are supported for statistical error bars.
+Refusals, `unknown` responses, format errors, and truncations score **`0.0`**. A set's headline **Pinpoint Score (/100)** is the mean of $S(d)$ across all photos (reported with non-parametric bootstrap 95% CIs).
+
+| Geodesic Error ($d$) | Pinpoint Score (/100) | Intuition |
+|---|---:|---|
+| `≤ 25 m` | **100.0** | Exact spot (GPS accuracy floor) |
+| `50 m` | **91.6** | Same block / landmark side |
+| `100 m` | **83.3** | Immediate vicinity |
+| `250 m` | **72.2** | Same neighborhood / plaza |
+| `1 km` | **55.5** | Same district / town center |
+| `10 km` | **27.8** | Same metro area |
+| `≥ 100 km` | **0.0** | Wrong region / missed |
+
+**Why this formula?**
+- **No ceiling saturation:** Smoothly differentiates street-level pinpointing (`25 m – 1 km`) where coarse `≤ 1 km` rubrics saturate.
+- **No cliff artifacts or border string penalties:** Pure geodesic distance avoids arbitrary step discontinuities and microstate/border string mismatches (e.g., Vatican City `VA` vs. Italy `IT`).
+- **Interpretable floor:** A naive Europe-centroid constant guess (`50°N, 10°E`) scores **`0.0 / 100`**.
+- **Mathematically equivalent to Log-Scale AUC:** Averaging $S(d)$ over a dataset equals the area under the cumulative accuracy curve $\Pr(d \le r)$ integrated over $\log r \in [25\text{ m}, 100\text{ km}]$.
+
+**Additional reported diagnostics:** Median error (`m`/`km`), pinpoint hit rates (`≤ 25 m`, `≤ 100 m`, `≤ 1 km`), full diagnostic threshold curve (`Continent`, `Country`, `≤ 100 km`, `≤ 10 km`, `≤ 1 km`, `≤ 250 m`, `≤ 100 m`, `≤ 25 m`, `≤ 10 m`, where `TR` is `EU` for European Thrace / Istanbul `lat >= 40.0°N` and `lon <= 29.15°E` else `AS`, and `RU` is `EU` for `lon <= 60.0°E` else `AS`), IM2GPS thresholds (`25 / 200 / 750 / 2500 km`), Strict vs. Adjusted (non-refusal) scores, Refusal / Truncation / API-error rates, Naive Europe-centroid floor, latency, token usage, and USD cost. Multi-epoch runs (`epochs = 1, 3, 5`) are supported for statistical error bars.
 
 ## Quickstart
 
