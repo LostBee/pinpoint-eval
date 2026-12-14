@@ -10,11 +10,12 @@ on:
         required: true
         type: string
       kind:
-        description: Snapshot slot in tensor-factory (auto-inferred from tag if omitted)
+        description: Snapshot slot in tensor-factory (auto-inferred from manifest/tag if omitted)
         required: false
         type: choice
         options:
           - ""
+          - bundle
           - results
           - methodology
 
@@ -84,10 +85,17 @@ jobs:
 
           KIND="$INPUT_KIND"
           if [ -z "$KIND" ] && [ -f "$TARGET_DIR/bundle-manifest.json" ]; then
-            KIND=$(jq -r '.kind // empty' "$TARGET_DIR/bundle-manifest.json")
+            SCHEMA=$(jq -r '.schema // empty' "$TARGET_DIR/bundle-manifest.json")
+            if [ "$SCHEMA" = "tf-bundle/2" ]; then
+              KIND="bundle"
+            else
+              KIND=$(jq -r '.kind // empty' "$TARGET_DIR/bundle-manifest.json")
+            fi
           fi
           if [ -z "$KIND" ]; then
-            if [[ "$TAG" == *methodology* ]]; then
+            if [ -d "$TARGET_DIR/hub" ] || [ -d "$TARGET_DIR/methodology" ] || [ -d "$TARGET_DIR/results" ] || [ -d "$TARGET_DIR/articles" ]; then
+              KIND="bundle"
+            elif [[ "$TAG" == *methodology* ]]; then
               KIND="methodology"
             else
               KIND="results"

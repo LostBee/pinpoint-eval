@@ -2,7 +2,9 @@
 
 `pinpoint-eval` publishes updates to `tensorfactory.net` exclusively via **immutable GitHub Releases** (`tf-*` tags). No local sibling `tensor-factory` checkout is required—this works identically from any machine.
 
-The canonical snapshot contract (`tf-snapshot/1` schema, size limits, LF-only rule, and anonymity/EXIF invariants) is owned by `LostBee/tensor-factory` (`contracts/tf-snapshot-v1/CONTRACT.md`).
+The canonical snapshot contract (`tf-snapshot/1` & `tf-bundle/2`) and authoring kit (`AUTHORING_KIT.md` — Lab Notebook CSS tokens, house MDX components, allowed npm packages, and `BenchmarkDashboard.astro` template) are owned by `LostBee/tensor-factory` (`contracts/tf-snapshot-v1/`).
+
+You may publish either a **full `tf-bundle/2` publication bundle** (`hub/index.md`, `methodology/`, `results/` including `components/BenchmarkDashboard.astro`, and `articles/<slug>/`) or a **flat `tf-bundle/1` data-only refresh**. Never set `number:` in `index.mdx`—`tensor-factory` preserves and allocates entry numbers automatically.
 
 ## 1. Preconditions
 

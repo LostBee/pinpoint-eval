@@ -4,47 +4,49 @@ This file is the **single source of truth** for AI agents working in `pinpoint-e
 
 ## Strict Scope Boundary
 
-- **You own:** The Pinpoint Python harness, Inspect AI tasks, FastAPI UI, SQLite schema, tests (`ruff check src tests && pytest -v`), and exporting leak-free public snapshot bundles.
-- **You never touch `tensor-factory`:** Do **not** clone, edit, create entries in, or open PRs in `LostBee/tensor-factory`. Never assume `../tensor-factory` exists on this machine.
-- **Canonical snapshot contract:** Schema, size limits (`< 1 MB` soft / `< 2 MB` hard), LF-only rule, and anonymity/EXIF rules are owned by `LostBee/tensor-factory` (`contracts/tf-snapshot-v1/CONTRACT.md`).
+- **You own:**
+  1. The Pinpoint Python harness, Inspect AI tasks, FastAPI UI, SQLite schema, and tests (`ruff check src tests && pytest -v`).
+  2. Authoring and updating Pinpoint's full `tensorfactory.net` publication bundle (`exports/tf-snapshot/` using `tf-bundle/2`):
+     - `hub/index.md` — the `/benchmarks/pinpoint/` page (frontmatter including `dashboardIntro`/`dashboardCaption` + concise methodology summary; `tensor-factory` auto-appends the "Read full methodology →" link).
+     - `methodology/` — full methodology essay (`index.mdx`, `data/`, `components/`, `figures/`).
+     - `results/` — results report (`index.mdx`, `data/`, `components/BenchmarkDashboard.astro` + React dashboard charts auto-mounted on `/benchmarks/pinpoint/`, `figures/`).
+     - `articles/<slug>/` — companion essays about results (e.g., `articles/can-everyday-ai-locate-photos/`).
+- **You never touch `tensor-factory`:** Do **not** clone, edit, create entries in, or open PRs in `LostBee/tensor-factory`. Never assume `../tensor-factory` exists on this machine. Never set `number:` in `index.mdx`—`tensor-factory` preserves and allocates entry numbers automatically.
+- **Canonical contract & authoring kit (one source of truth in `LostBee/tensor-factory`):**
+  - Contract: `contracts/tf-snapshot-v1/CONTRACT.md`
+  - Authoring kit (Lab Notebook CSS tokens, house MDX components, allowed npm packages, `url()` helper, `BenchmarkDashboard.astro` skeleton): `contracts/tf-snapshot-v1/AUTHORING_KIT.md`
+  - *(From any PC, read it via `gh api -H "Accept: application/vnd.github.raw+json" repos/LostBee/tensor-factory/contents/contracts/tf-snapshot-v1/AUTHORING_KIT.md`.)*
 
 ## Vault & Safety Invariants (Non-Negotiable)
 
 - **Never commit or export** `data/vault/`, raw original photos, active-set ground-truth coordinates, commitment salts, `.env`, or API keys (`OPENROUTER_API_KEY`, `TAVILY_API_KEY`).
 - Always verify sanitized images with `pinpoint verify-clean` before running or exporting.
-- Exported text/JSON/SVG files must use **UTF-8 with LF (`\n`) line endings** and contain zero personal names, emails, or API keys.
+- Zero external network requests in MDX/Astro/React components (no CDN scripts, remote fonts, or `fetch('https://...')`). Always wrap internal site links with `url('/...')`.
+- All exported text/code/JSON/SVG files must use **UTF-8 with LF (`\n`) line endings** (`< 1 MB` soft / `< 2 MB` hard limit per file) and contain zero personal names, emails, or API keys. Never include `provenance.json`.
 
 ## Publishing an Update to `tensorfactory.net`
 
-Your job ends when a validated `tf-*` GitHub Release is published—`.github/workflows/notify-tensor-factory.yml` automatically validates the bundle against the canonical `tensor-factory` contract and dispatches an automated PR + preview on `tensor-factory`.
+Your job ends when a validated `tf-*` GitHub Release is published—`.github/workflows/notify-tensor-factory.yml` automatically validates the bundle against `tensor-factory`'s canonical `validate.mjs`, ingests it into `tensor-factory`, runs full Astro/TS/ESLint/Privacy/Budget checks, and opens a PR with a live preview at `https://preview.tensorfactory.net/pr-<n>/`.
 
 1. Ensure `ruff check src tests` and `pytest -v` pass, and push your commits to GitHub.
-2. Export the safe public bundle for the target set:
-   ```bash
-   pinpoint export-public [--set-id <uuid>]
-   ```
-   *(Ensure `results.json` conforms to `tf-results/1` if publishing headline scores, alongside `commitment.json`, `summary.json`, and safe SVGs, with LF-only line endings.)*
-3. Write `bundle-manifest.json` inside the exported snapshot directory:
+2. Export the safe public data bundle (`pinpoint export-public [--set-id <uuid>]`) and place it in `exports/tf-snapshot/results/data/` (or build a full `tf-bundle/2` with any updated `hub/`, `methodology/`, `results/`, or `articles/<slug>/` folders).
+3. Write `exports/tf-snapshot/bundle-manifest.json`:
    ```json
    {
-     "schema": "tf-bundle/1",
+     "schema": "tf-bundle/2",
      "benchmark": "pinpoint",
-     "kind": "results",
      "setVersion": "<set-version>",
      "commit": "<40-char git rev-parse HEAD>"
    }
    ```
-   *(Use `"kind": "methodology"` for methodology-only updates.)*
-4. Package the exported directory into `tf-snapshot.tar.gz`:
+   *(Flat `tf-bundle/1` data-only releases also remain supported for quick score-only refreshes.)*
+4. Package and publish a GitHub Release with a `tf-` tag prefix:
    ```bash
-   tar -czf tf-snapshot.tar.gz -C <exported-dir> .
+   tar -czf exports/tf-snapshot.tar.gz -C exports/tf-snapshot .
+   gh release create tf-v1.1 exports/tf-snapshot.tar.gz \
+     --title "Tensor Factory bundle: Pinpoint Eval v1.1" \
+     --notes "Leak-free Option-1 Pinpoint Eval tf-bundle/2 publication bundle."
    ```
-5. Publish a GitHub Release with a `tf-` tag prefix (`tf-results-<ver>` or `tf-methodology-<ver>`):
-   ```bash
-   gh release create tf-results-v1.0 tf-snapshot.tar.gz \
-     --title "Tensor Factory snapshot: Pinpoint results v1.0" \
-     --notes "Leak-free Option-1 Pinpoint Eval snapshot."
-   ```
-6. Verify the **Notify Tensor Factory** GitHub Action passes. Stop there—any prose or chart authoring happens inside `tensor-factory` on the automatically opened PR.
+5. Verify the **Notify Tensor Factory** GitHub Action passes. Stop there—review the preview link on the automatically opened `tensor-factory` PR and merge when ready.
 
 See [`docs/PUBLISHING_TENSORFACTORY.md`](docs/PUBLISHING_TENSORFACTORY.md) for detailed export notes.
