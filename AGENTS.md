@@ -49,4 +49,14 @@ Your job ends when a validated `tf-*` GitHub Release is published—`.github/wor
    ```
 5. Verify the **Notify Tensor Factory** GitHub Action passes. Stop there—review the preview link on the automatically opened `tensor-factory` PR and merge when ready.
 
+## Routine Model Updates & Editorial Policy
+
+- **Adding 1–N new models on an existing frozen set (e.g., `europe-v1`):**
+  1. Add the cohort JSON (`cohorts/`) and pretty display name in `src/pinpoint/export_tf.py`, run `pinpoint verify-clean`, `ruff check src tests`, and `pytest -v`, and commit + push.
+  2. Export (`pinpoint export-public`), archive `tf-snapshot.tar.gz`, and publish a **new** immutable `tf-results-v1.x` GitHub Release (never overwrite an existing `tf-*` tag).
+  3. On the automatically opened `tensor-factory` PR, refresh any prose highlights or `run.models` / `run.date` metadata in `010-pinpoint-results/index.mdx` (and `hub/index.md` if needed), inspect the preview, and merge.
+- **When to write a new article (`articles/<slug>/`):**
+  - **Routine model addition:** **No new article.** Update the living results report (`010-pinpoint-results`) and benchmark hub (`/benchmarks/pinpoint/`) in place; keep earlier launch essays (like `011-can-everyday-ai-locate-photos`) frozen as dated snapshots.
+  - **Write a new companion article only when:** there is a genuine new finding/failure mode (not just a new leaderboard row), a major multi-model wave, or a new dataset/track (`europe-v2`, Track B Web Search).
+
 See [`docs/PUBLISHING_TENSORFACTORY.md`](docs/PUBLISHING_TENSORFACTORY.md) for detailed export notes.

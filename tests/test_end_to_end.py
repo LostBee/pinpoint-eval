@@ -227,6 +227,7 @@ def test_inspect_eval_mockllm_and_rerun_history(tmp_path: Path):
 
 
 def test_execute_single_job_forwards_reasoning_effort(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("PINPOINT_MAX_RUN_COST_USD", raising=False)
     cfg = PinpointConfig(repo_root=tmp_path / "repo", data_dir=tmp_path / "data")
     cfg.ensure_dirs()
     conn = connect_db(cfg.db_path)

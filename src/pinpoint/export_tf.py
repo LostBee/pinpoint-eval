@@ -89,6 +89,7 @@ _CONSUMER_APP_DEFAULTS: dict[str, dict[str, str]] = {
 
 _PRETTY_MODEL_NAMES: dict[str, str] = {
     "google-flash-medium": "Gemini 4 Hydrogen (Medium)",
+    "google-helium-medium": "Gemini Helium (Medium)",
     "google-3.8flash-medium": "Gemini 3.8 Flash (Medium)",
     "openai-terra-medium": "GPT-6.1 Terra Pro (Medium)",
     "openai-terra-medium-nonpro": "GPT-6.1 Terra (Medium)",

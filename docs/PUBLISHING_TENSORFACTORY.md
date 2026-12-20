@@ -41,6 +41,9 @@ Publishing a `tf-*` release automatically triggers `.github/workflows/notify-ten
 2. Dispatches `benchmark-snapshot` to `LostBee/tensor-factory`.
 3. `tensor-factory` opens a PR (scaffolding a `draft: true` entry on first run, or refreshing `data/` on subsequent runs) with a live preview at `https://preview.tensorfactory.net/pr-<n>/`.
 
-## 4. What Happens Next
+## 4. What Happens Next & Editorial Policy
 
-Work in `pinpoint-eval` stops here. Any editorial write-up, MDX components, or custom charts are authored inside `tensor-factory` on the automatically opened PR branch.
+Work in `pinpoint-eval` stops once the `tf-*` release triggers the automated PR on `LostBee/tensor-factory`.
+
+- **Routine model additions (same frozen set):** Publish a new `tf-results-v1.x` tag (never reuse an existing tag). This refreshes `/benchmarks/pinpoint/` and `010-pinpoint-results` data in place. On the opened `tensor-factory` PR, update any prose highlights / `run.date` / `run.models` and merge—**do not create a new article** for routine single-model runs, and leave prior dated essays (`011-can-everyday-ai-locate-photos`) frozen.
+- **When to write a new article (`articles/<slug>/`):** Only for a genuinely surprising shift/failure mode, a major multi-model wave, or a new dataset/track (`europe-v2`, Track B Web Search).

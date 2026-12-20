@@ -1,0 +1,20 @@
+{
+  "name": "gemini_helium_medium_2026_12",
+  "description": "Google Gemini Helium standardized medium-effort evaluation on europe v1 (Track A, Pixels Only), verified on OpenRouter ($1.50/1M in, $7.50/1M out).",
+  "set_name": "europe",
+  "set_version": 1,
+  "tracks": ["A"],
+  "models": [
+    {
+      "id": "google-helium-medium",
+      "vendor": "google",
+      "family": "gemini-helium",
+      "tier": "mid",
+      "openrouter_id": "openrouter/google/gemini-helium",
+      "reasoning_effort": "medium",
+      "est_usd_per_1m_in": 1.50,
+      "est_usd_per_1m_out": 7.50,
+      "notes": "Google Gemini Helium at standardized medium reasoning effort (API baseline)."
+    }
+  ]
+}
