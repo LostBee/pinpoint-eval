@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sqlite3
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -145,6 +146,7 @@ def pinpoint_json_solver() -> Solver:
 
 
 _progress_done = 0
+_progress_lock = threading.Lock()
 
 
 def _record_job_progress(cfg: PinpointConfig) -> None:
@@ -153,20 +155,22 @@ def _record_job_progress(cfg: PinpointConfig) -> None:
     if not job_id:
         return
     offset = int(os.getenv("PINPOINT_JOB_DONE_OFFSET") or "0")
-    _progress_done += 1
     total = os.getenv("PINPOINT_JOB_TOTAL") or "?"
-    try:
-        conn = connect_db(cfg.db_path)
+    with _progress_lock:
+        _progress_done += 1
+        done_str = f"{offset + _progress_done} / {total} photos"
         try:
-            conn.execute(
-                "UPDATE jobs SET progress_text = ? WHERE id = ?",
-                (f"{offset + _progress_done} / {total} photos", job_id),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-    except sqlite3.Error:  # pragma: no cover — progress updates are best-effort
-        logging.getLogger(__name__).debug("Failed to update job progress", exc_info=True)
+            conn = connect_db(cfg.db_path)
+            try:
+                conn.execute(
+                    "UPDATE jobs SET progress_text = ? WHERE id = ?",
+                    (done_str, job_id),
+                )
+                conn.commit()
+            finally:
+                conn.close()
+        except sqlite3.Error:  # pragma: no cover — progress updates are best-effort
+            logging.getLogger(__name__).debug("Failed to update job progress", exc_info=True)
 
 
 @scorer(metrics=[mean()])

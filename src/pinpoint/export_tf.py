@@ -94,6 +94,8 @@ _PRETTY_MODEL_NAMES: dict[str, str] = {
     "openai-terra-medium": "GPT-6.1 Terra Pro (Medium)",
     "openai-terra-medium-nonpro": "GPT-6.1 Terra (Medium)",
     "anthropic-sonnet-medium": "Claude Sonnet 5.5 (Medium)",
+    "anthropic-sonnet56-medium": "Claude Sonnet 5.6 (Medium)",
+    "anthropic-sonnet56-high": "Claude Sonnet 5.6 (High)",
     "spacexai-grok-medium": "Grok 4.7 (Medium)",
     "tencent-flash-medium": "HY4 Flash (Medium)",
 }
@@ -253,7 +255,8 @@ def build_interactive_payload(
         is_free = tier == "free" or cid in _CONSUMER_APP_DEFAULTS
         cohort = "free" if is_free else "mid"
         app_info = _CONSUMER_APP_DEFAULTS.get(cid)
-        consumer_app = app_info["app"] if app_info else "API Baseline (Medium)"
+        eff_label = (r.get("reasoning_effort") or "default").title()
+        consumer_app = app_info["app"] if app_info else f"API Baseline ({eff_label})"
         display_name = (
             app_info["display_name"]
             if app_info
@@ -343,7 +346,15 @@ def build_interactive_payload(
                 "model_config_id": cid,
                 "track": trk,
                 "cohort": cohort,
-                "cohort_label": "Consumer Free App" if cohort == "free" else "Medium-Effort Baseline",
+                "cohort_label": (
+                    "Consumer Free App"
+                    if cohort == "free"
+                    else (
+                        "Medium-Effort Baseline"
+                        if eff_label == "Medium"
+                        else f"{eff_label}-Effort API Baseline"
+                    )
+                ),
                 "consumer_app": consumer_app,
                 "display_name": display_name,
                 "model_label": r["model_label"],
@@ -529,10 +540,10 @@ def build_interactive_payload(
                 },
                 {
                     "id": "mid",
-                    "label": "Medium-Effort Baseline",
+                    "label": "API Baselines",
                     "count": len(mid_models),
                     "description": (
-                        "Standardized medium reasoning-effort API comparison across frontier "
+                        "Standardized medium- and high-effort API baselines across frontier "
                         "vision models on the same locked 208-photo set."
                     ),
                 },
@@ -773,7 +784,7 @@ def build_human_public_readme(
     if free_models:
         _append_table("Track A — Consumer Free-Tier Chat Apps (Pixels Only)", free_models)
     if mid_models:
-        _append_table("Track A — Standardized Medium-Effort Reference (Pixels Only)", mid_models)
+        _append_table("Track A — API Reference Baselines (Pixels Only)", mid_models)
     if track_b_models:
         _append_table("Track B — Web Search Enabled", track_b_models)
 

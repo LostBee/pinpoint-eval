@@ -247,8 +247,9 @@ def enqueue_run_job(
     resume: bool = False,
     limit: int | None = None,
     initial_state: str = "pending",
+    max_samples: int = 1,
 ) -> str:
-    """Validate rotation guard and push a sequential job to SQLite queue."""
+    """Validate rotation guard and push a queued job to SQLite."""
     guard = check_vendor_rotation_guard(conn, set_id, model_config_id)
     if guard["blocked"] and not (override_reason and override_reason.strip()):
         raise RuntimeError(str(guard["message"]))
@@ -268,6 +269,8 @@ def enqueue_run_job(
         payload["resume"] = True
     if limit is not None and int(limit) > 0:
         payload["limit"] = int(limit)
+    if int(max_samples) > 1:
+        payload["max_samples"] = int(max_samples)
     conn.execute(
         """
         INSERT INTO jobs (id, job_type, payload_json, state, created_at, updated_at)
@@ -439,13 +442,17 @@ def execute_single_job(cfg: PinpointConfig, job_id: str) -> str:
             params_json=model["params_json"],
         )
 
+        max_samples = max(
+            1,
+            int(payload.get("max_samples") or os.getenv("PINPOINT_MAX_SAMPLES") or 1),
+        )
         eval_kwargs: dict[str, Any] = {
             "model": model_name,
             "log_dir": str(cfg.logs_dir),
             "sample_id": sample_id,
             "epochs": epochs,
-            "max_samples": 1,
-            "max_connections": 1,
+            "max_samples": max_samples,
+            "max_connections": max_samples,
             "retry_on_error": 2,
             "temperature": cfg.default_temperature,
             "max_tokens": cfg.default_max_tokens,
@@ -708,17 +715,20 @@ def run_cohort_batch(
     total_budget_usd: float | None = None,
     wait_for_active: bool = True,
     concurrency: int = 1,
+    max_samples: int = 1,
     runner_fn: Any = None,
 ) -> list[dict[str, Any]]:
     """Programmatically register and run a cohort of models with per-photo resume.
 
-    Each model runs 1 photo at a time in an isolated subprocess identical to
-    `SequentialJobWorker`, while `concurrency > 1` allows distinct models to run
-    in parallel across providers. Results are written directly to SQLite (`jobs`,
-    `runs`, `results`) so `/runs`, `/results`, and exports render identically.
+    Each model runs in an isolated subprocess identical to `SequentialJobWorker`.
+    `max_samples > 1` evaluates multiple isolated photos concurrently per model
+    (each API request still contains strictly 1 photo), while `concurrency > 1`
+    allows distinct models to run in parallel. Results are written directly to
+    SQLite (`jobs`, `runs`, `results`) so `/runs`, `/results`, and exports render identically.
     """
     exec_fn = runner_fn or _run_job_subprocess
     max_workers = max(1, int(concurrency))
+    sample_parallelism = max(1, int(max_samples))
     target_tracks = [t.strip().upper() for t in (tracks or manifest.get("tracks") or ["A"])]
     for trk in target_tracks:
         if trk not in ("A", "B"):
@@ -864,6 +874,7 @@ def run_cohort_batch(
                         resume=True,
                         limit=run_limit,
                         initial_state="running",
+                        max_samples=sample_parallelism,
                     )
                     wconn.execute(
                         "UPDATE jobs SET progress_text = ?, updated_at = ? WHERE id = ?",

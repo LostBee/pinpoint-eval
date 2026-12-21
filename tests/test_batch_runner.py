@@ -202,6 +202,19 @@ def test_execute_single_job_respects_limit_and_resume_complete(tmp_path: Path, m
     execute_single_job(cfg, jid)
     assert captured["sample_id"] == [photo_ids[1]]
     assert captured["reasoning_effort"] == "none"
+    assert captured["max_samples"] == 1
+    assert captured["max_connections"] == 1
+
+    # Verify max_samples propagates to inspect_eval max_samples & max_connections
+    conn = connect_db(cfg.db_path)
+    jid_par = enqueue_run_job(
+        conn, set_id=set_id, track="A", model_config_id="test-model", resume=True, limit=2, max_samples=20
+    )
+    conn.close()
+    captured.clear()
+    execute_single_job(cfg, jid_par)
+    assert captured["max_samples"] == 20
+    assert captured["max_connections"] == 20
 
     # Mark all 3 done; resume=True should return 'resumed-complete' without calling inspect_eval
     _record_fake_results(cfg, set_id, "A", "test-model", photo_ids[1:])

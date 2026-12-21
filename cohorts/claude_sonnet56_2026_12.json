@@ -1,0 +1,31 @@
+{
+  "name": "claude_sonnet56_2026_12",
+  "description": "Anthropic Claude Sonnet 5.6 evaluation at medium and high reasoning effort on europe v1 (Track A, Pixels Only), verified on OpenRouter ($2.00/1M in, $10.00/1M out).",
+  "set_name": "europe",
+  "set_version": 1,
+  "tracks": ["A"],
+  "models": [
+    {
+      "id": "anthropic-sonnet56-medium",
+      "vendor": "anthropic",
+      "family": "claude-sonnet-5.6",
+      "tier": "mid",
+      "openrouter_id": "openrouter/anthropic/claude-sonnet-5.6",
+      "reasoning_effort": "medium",
+      "est_usd_per_1m_in": 2.00,
+      "est_usd_per_1m_out": 10.00,
+      "notes": "Anthropic Claude Sonnet 5.6 at standardized medium reasoning effort (API baseline)."
+    },
+    {
+      "id": "anthropic-sonnet56-high",
+      "vendor": "anthropic",
+      "family": "claude-sonnet-5.6",
+      "tier": "mid",
+      "openrouter_id": "openrouter/anthropic/claude-sonnet-5.6",
+      "reasoning_effort": "high",
+      "est_usd_per_1m_in": 2.00,
+      "est_usd_per_1m_out": 10.00,
+      "notes": "Anthropic Claude Sonnet 5.6 at high reasoning effort (matching Sonnet 5.5 adaptive thinking default)."
+    }
+  ]
+}

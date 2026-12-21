@@ -93,7 +93,13 @@ def main(argv: list[str] | None = None) -> int:
         "--concurrency",
         type=int,
         default=1,
-        help="Number of distinct models to run in parallel (each model still runs 1 photo at a time)",
+        help="Number of distinct models to run in parallel",
+    )
+    batch_p.add_argument(
+        "--max-samples",
+        type=int,
+        default=1,
+        help="Number of isolated photos to evaluate in parallel per model (default: 1)",
     )
 
     args = parser.parse_args(argv)
@@ -167,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             max_run_cost_usd=args.max_run_cost_usd,
             total_budget_usd=args.total_budget_usd,
             concurrency=int(args.concurrency),
+            max_samples=int(args.max_samples),
         )
         print("\n=== BATCH SUMMARY ===")
         for row in summary:
